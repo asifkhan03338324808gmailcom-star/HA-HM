@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest-950: #071e15;
+  --color-forest-900: #0c2e20;
+  --color-forest-800: #11432e;
+  --color-emerald-700: #115e3f;
+  --color-emerald-600: #167a52;
+  --color-cream-50: #fcfbf7;
+  --color-cream-100: #f7f5ef;
+  --color-cream-200: #ede8dc;
+  --color-sand-300: #dcd4c2;
+  --color-gold-500: #b8923e;
+  --color-gold-400: #cfa953;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-urdu: "Noto Nastaliq Urdu", "Plus Jakarta Sans", system-ui, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #f7f5ef;
+    color: #11241b;
+  }
+
+  html[dir="rtl"] body {
+    font-family: var(--font-urdu);
+    line-height: 2;
+  }
+
+  html[dir="rtl"] input,
+  html[dir="rtl"] select,
+  html[dir="rtl"] textarea,
+  html[dir="rtl"] .font-mono,
+  html[dir="rtl"] .tabular-nums {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .urdu-text {
+    font-family: var(--font-urdu);
+    line-height: 2.1;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-area {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+}

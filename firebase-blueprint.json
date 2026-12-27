@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Authorized administrator registry document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "manager"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "active", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account metadata stored per authenticated UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "preferredLang": { "type": "string", "enum": ["ur", "en"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Product Category",
+      "description": "Bilingual product category for the Agricultural Center storefront.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "nameUr": { "type": "string", "maxLength": 120 },
+        "nameEn": { "type": "string", "maxLength": 120 },
+        "descriptionUr": { "type": "string", "maxLength": 400 },
+        "descriptionEn": { "type": "string", "maxLength": 400 },
+        "sortOrder": { "type": "number" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "nameUr", "nameEn", "sortOrder", "published", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Agricultural Center product catalog record.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "maxLength": 60 },
+        "nameUr": { "type": "string", "maxLength": 180 },
+        "nameEn": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 80 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "descriptionUr": { "type": "string", "maxLength": 2000 },
+        "descriptionEn": { "type": "string", "maxLength": 2000 },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "discountPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "images": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "available": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "nameUr", "nameEn", "category", "brand", "purchasePrice", "sellingPrice", "stock", "available", "published", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order recorded by admin or confirmed from WhatsApp inquiry.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "deliveryAddress": { "type": "string", "maxLength": 400 },
+        "itemsSummary": { "type": "string", "maxLength": 2000 },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "dispatched", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "customerName", "customerPhone", "deliveryAddress", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Agricultural Center customer ledger profile (PII admin-only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 400 },
+        "previousBalance": { "type": "number" },
+        "totalPurchases": { "type": "number" },
+        "totalPayments": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "previousBalance", "totalPurchases", "totalPayments", "remainingBalance", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Vendor/supplier profile and balance ledger (admin-only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 400 },
+        "productsSupplied": { "type": "string", "maxLength": 500 },
+        "totalPurchases": { "type": "number" },
+        "totalPayments": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "totalPurchases", "totalPayments", "outstandingBalance", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Inventory stock purchase from supplier.",
+      "type": "object",
+      "properties": {
+        "referenceNo": { "type": "string", "maxLength": 64 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 140 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "quantity": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "purchaseDate": { "type": "string", "maxLength": 32 },
+        "isReturn": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceNo", "supplierName", "productName", "quantity", "unitCost", "totalAmount", "paidAmount", "purchaseDate", "createdAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Agricultural center sale entry tied to inventory reduction.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "discount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "saleDate": { "type": "string", "maxLength": 32 },
+        "paymentMethod": { "type": "string", "enum": ["cash", "credit", "bank"] },
+        "isReturn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceNumber", "customerName", "productName", "quantity", "unitPrice", "totalAmount", "paidAmount", "remainingBalance", "saleDate", "paymentMethod", "createdAt"]
+    },
+    "InventoryTransaction": {
+      "title": "Inventory Transaction",
+      "description": "Immutable audit entry for stock movements.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "type": { "type": "string", "enum": ["purchase", "sale", "adjustment", "purchase_return", "sale_return"] },
+        "quantityChange": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "referenceNo": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "type", "quantityChange", "previousStock", "newStock", "createdAt"]
+    },
+    "TransportBooking": {
+      "title": "Transport Booking",
+      "description": "Goods transport dispatch and bilty record.",
+      "type": "object",
+      "properties": {
+        "bookingNumber": { "type": "string", "maxLength": 64 },
+        "vehicleReg": { "type": "string", "maxLength": 60 },
+        "vehicleType": { "type": "string", "maxLength": 80 },
+        "driverName": { "type": "string", "maxLength": 120 },
+        "driverPhone": { "type": "string", "maxLength": 40 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderPhone": { "type": "string", "maxLength": 40 },
+        "receiverName": { "type": "string", "maxLength": 120 },
+        "receiverPhone": { "type": "string", "maxLength": 40 },
+        "goodsDescription": { "type": "string", "maxLength": 500 },
+        "origin": { "type": "string", "maxLength": 160 },
+        "destination": { "type": "string", "maxLength": 160 },
+        "charges": { "type": "number" },
+        "advancePayment": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "bookingDate": { "type": "string", "maxLength": 32 },
+        "deliveryDate": { "type": "string", "maxLength": 32 },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "partial", "paid"] },
+        "deliveryStatus": { "type": "string", "enum": ["booked", "in_transit", "delivered", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingNumber", "vehicleReg", "driverName", "senderName", "receiverName", "goodsDescription", "origin", "destination", "charges", "advancePayment", "remainingBalance", "bookingDate", "paymentStatus", "deliveryStatus", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Fleet truck/vehicle record.",
+      "type": "object",
+      "properties": {
+        "registrationNo": { "type": "string", "maxLength": 60 },
+        "vehicleType": { "type": "string", "maxLength": 80 },
+        "capacity": { "type": "string", "maxLength": 60 },
+        "assignedDriver": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["available", "on_route", "maintenance"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationNo", "vehicleType", "capacity", "status", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Fleet driver contact and licensing record (PII admin-only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "licenseNo": { "type": "string", "maxLength": 60 },
+        "assignedVehicle": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "on_leave", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "status", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Business operating expense separated by department.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "department": { "type": "string", "enum": ["agriculture", "transport", "general"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "department", "category", "amount", "expenseDate", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Cash/bank payment receipt or payout.",
+      "type": "object",
+      "properties": {
+        "partyType": { "type": "string", "enum": ["customer", "supplier", "transport"] },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 140 },
+        "direction": { "type": "string", "enum": ["received", "paid"] },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["cash", "bank", "easypaisa", "jazzcash"] },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partyType", "partyName", "direction", "amount", "method", "paymentDate", "createdAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Saved printable invoice or transport receipt record.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "invoiceType": { "type": "string", "enum": ["agriculture", "transport"] },
+        "partyName": { "type": "string", "maxLength": 140 },
+        "partyPhone": { "type": "string", "maxLength": 40 },
+        "partyAddress": { "type": "string", "maxLength": 300 },
+        "invoiceDate": { "type": "string", "maxLength": 32 },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "itemsSummary": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceNumber", "invoiceType", "partyName", "invoiceDate", "subtotal", "discount", "totalAmount", "paidAmount", "remainingBalance", "itemsSummary", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Public company news and seasonal agricultural notice.",
+      "type": "object",
+      "properties": {
+        "titleUr": { "type": "string", "maxLength": 180 },
+        "titleEn": { "type": "string", "maxLength": 180 },
+        "bodyUr": { "type": "string", "maxLength": 1000 },
+        "bodyEn": { "type": "string", "maxLength": 1000 },
+        "dateLabel": { "type": "string", "maxLength": 40 },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleUr", "titleEn", "bodyUr", "bodyEn", "published", "createdAt", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "Gallery Item",
+      "description": "Public company photo showcase entry.",
+      "type": "object",
+      "properties": {
+        "titleUr": { "type": "string", "maxLength": 140 },
+        "titleEn": { "type": "string", "maxLength": 140 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["center", "transport", "orchards", "products"] },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleUr", "titleEn", "imageUrl", "category", "published", "createdAt"]
+    },
+    "CompanySettings": {
+      "title": "Company Settings",
+      "description": "Public business profile and announcement banner configuration.",
+      "type": "object",
+      "properties": {
+        "companyNameUr": { "type": "string", "maxLength": 220 },
+        "companyNameEn": { "type": "string", "maxLength": 220 },
+        "addressUr": { "type": "string", "maxLength": 260 },
+        "addressEn": { "type": "string", "maxLength": 260 },
+        "whatsappDisplay": { "type": "string", "maxLength": 32 },
+        "whatsappIntl": { "type": "string", "maxLength": 32 },
+        "logoUrl": { "type": "string", "maxLength": 1000 },
+        "heroTaglineUr": { "type": "string", "maxLength": 240 },
+        "heroTaglineEn": { "type": "string", "maxLength": 240 },
+        "announcementBannerUr": { "type": "string", "maxLength": 260 },
+        "announcementBannerEn": { "type": "string", "maxLength": 260 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyNameUr", "companyNameEn", "addressUr", "addressEn", "whatsappDisplay", "whatsappIntl", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Authorized admin registry." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Per-user private preferences and profile." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Bilingual storefront categories." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Agricultural center products." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Private customer order records." },
+    "/customers/{customerId}": { "schema": { "$ref": "#/entities/Customer" }, "description": "Private customer ledger records." },
+    "/suppliers/{supplierId}": { "schema": { "$ref": "#/entities/Supplier" }, "description": "Private supplier ledger records." },
+    "/purchases/{purchaseId}": { "schema": { "$ref": "#/entities/Purchase" }, "description": "Stock purchases and returns." },
+    "/sales/{saleId}": { "schema": { "$ref": "#/entities/Sale" }, "description": "Agricultural center sales and returns." },
+    "/inventoryTransactions/{txId}": { "schema": { "$ref": "#/entities/InventoryTransaction" }, "description": "Immutable inventory movement log." },
+    "/transportBookings/{bookingId}": { "schema": { "$ref": "#/entities/TransportBooking" }, "description": "Goods transport bookings and bilties." },
+    "/vehicles/{vehicleId}": { "schema": { "$ref": "#/entities/Vehicle" }, "description": "Transport fleet vehicles." },
+    "/drivers/{driverId}": { "schema": { "$ref": "#/entities/Driver" }, "description": "Transport drivers directory." },
+    "/expenses/{expenseId}": { "schema": { "$ref": "#/entities/Expense" }, "description": "Operating expenses by department." },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/Payment" }, "description": "Cash and bank payment records." },
+    "/invoices/{invoiceId}": { "schema": { "$ref": "#/entities/Invoice" }, "description": "Printable saved invoices and receipts." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Public company announcements." },
+    "/gallery/{galleryId}": { "schema": { "$ref": "#/entities/GalleryItem" }, "description": "Public gallery photos." },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/CompanySettings" }, "description": "Public and private company settings." }
+  }
+}

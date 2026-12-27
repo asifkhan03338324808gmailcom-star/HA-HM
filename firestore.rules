@@ -1,0 +1,509 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapOwner() {
+      return isVerified() && request.auth.token.email == 'asifkhan03338324808.gmail.com@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapOwner() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStringBounded(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStringBounded(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isNonNegativeNumber(val) {
+      return val is number && val >= 0 && val <= 1000000000;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 1000));
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidAdminUser(d) {
+      return d.keys().hasAll(['uid', 'email', 'name', 'role', 'active', 'createdAt'])
+        && d.keys().hasOnly(['uid', 'email', 'name', 'role', 'active', 'createdAt'])
+        && isValidId(d.uid)
+        && isNonEmptyStringBounded(d.email, 180)
+        && isNonEmptyStringBounded(d.name, 120)
+        && d.role in ['owner', 'admin', 'manager']
+        && d.active is bool
+        && d.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'displayName', 'role', 'preferredLang', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'displayName', 'role', 'preferredLang', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && isStringBounded(d.displayName, 120)
+        && d.role in ['customer', 'admin']
+        && d.preferredLang in ['ur', 'en']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCategory(d) {
+      return d.keys().hasAll(['slug', 'nameUr', 'nameEn', 'sortOrder', 'published', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['slug', 'nameUr', 'nameEn', 'descriptionUr', 'descriptionEn', 'sortOrder', 'published', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.slug, 64)
+        && d.slug.matches('^[a-z0-9_\\-]+$')
+        && isNonEmptyStringBounded(d.nameUr, 120)
+        && isNonEmptyStringBounded(d.nameEn, 120)
+        && (!('descriptionUr' in d) || isStringBounded(d.descriptionUr, 400))
+        && (!('descriptionEn' in d) || isStringBounded(d.descriptionEn, 400))
+        && d.sortOrder is number && d.sortOrder >= 0 && d.sortOrder <= 1000
+        && d.published is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidProduct(d) {
+      return d.keys().hasAll(['sku', 'nameUr', 'nameEn', 'category', 'brand', 'purchasePrice', 'sellingPrice', 'stock', 'available', 'published', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['sku', 'nameUr', 'nameEn', 'category', 'brand', 'descriptionUr', 'descriptionEn', 'purchasePrice', 'sellingPrice', 'discountPrice', 'stock', 'lowStockThreshold', 'unit', 'expiryDate', 'images', 'featured', 'available', 'published', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.sku, 60)
+        && isNonEmptyStringBounded(d.nameUr, 180)
+        && isNonEmptyStringBounded(d.nameEn, 180)
+        && isNonEmptyStringBounded(d.category, 80)
+        && isStringBounded(d.brand, 100)
+        && (!('descriptionUr' in d) || isStringBounded(d.descriptionUr, 2000))
+        && (!('descriptionEn' in d) || isStringBounded(d.descriptionEn, 2000))
+        && isNonNegativeNumber(d.purchasePrice)
+        && isNonNegativeNumber(d.sellingPrice)
+        && (!('discountPrice' in d) || isNonNegativeNumber(d.discountPrice))
+        && isNonNegativeNumber(d.stock)
+        && (!('lowStockThreshold' in d) || isNonNegativeNumber(d.lowStockThreshold))
+        && (!('unit' in d) || isStringBounded(d.unit, 40))
+        && (!('expiryDate' in d) || isStringBounded(d.expiryDate, 32))
+        && (!('images' in d) || isBoundedStringList(d.images, 8))
+        && (!('featured' in d) || d.featured is bool)
+        && d.available is bool
+        && d.published is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidOrder(d) {
+      return d.keys().hasAll(['orderNumber', 'customerName', 'customerPhone', 'deliveryAddress', 'totalAmount', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['orderNumber', 'customerName', 'customerPhone', 'deliveryAddress', 'itemsSummary', 'totalAmount', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.orderNumber, 64)
+        && isNonEmptyStringBounded(d.customerName, 120)
+        && isNonEmptyStringBounded(d.customerPhone, 40)
+        && isStringBounded(d.deliveryAddress, 400)
+        && (!('itemsSummary' in d) || isStringBounded(d.itemsSummary, 2000))
+        && isNonNegativeNumber(d.totalAmount)
+        && d.status in ['pending', 'confirmed', 'dispatched', 'completed', 'cancelled']
+        && (!('notes' in d) || isStringBounded(d.notes, 600))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(d) {
+      return d.keys().hasAll(['name', 'phone', 'address', 'previousBalance', 'totalPurchases', 'totalPayments', 'remainingBalance', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'phone', 'address', 'previousBalance', 'totalPurchases', 'totalPayments', 'remainingBalance', 'notes', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.name, 140)
+        && isNonEmptyStringBounded(d.phone, 40)
+        && isStringBounded(d.address, 400)
+        && d.previousBalance is number
+        && isNonNegativeNumber(d.totalPurchases)
+        && isNonNegativeNumber(d.totalPayments)
+        && d.remainingBalance is number
+        && (!('notes' in d) || isStringBounded(d.notes, 600))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(d) {
+      return d.keys().hasAll(['name', 'phone', 'address', 'totalPurchases', 'totalPayments', 'outstandingBalance', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'phone', 'address', 'productsSupplied', 'totalPurchases', 'totalPayments', 'outstandingBalance', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.name, 140)
+        && isNonEmptyStringBounded(d.phone, 40)
+        && isStringBounded(d.address, 400)
+        && (!('productsSupplied' in d) || isStringBounded(d.productsSupplied, 500))
+        && isNonNegativeNumber(d.totalPurchases)
+        && isNonNegativeNumber(d.totalPayments)
+        && d.outstandingBalance is number
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(d) {
+      return d.keys().hasAll(['referenceNo', 'supplierName', 'productName', 'quantity', 'unitCost', 'totalAmount', 'paidAmount', 'purchaseDate', 'createdAt'])
+        && d.keys().hasOnly(['referenceNo', 'supplierId', 'supplierName', 'productId', 'productName', 'quantity', 'unitCost', 'totalAmount', 'paidAmount', 'purchaseDate', 'isReturn', 'notes', 'createdAt'])
+        && isNonEmptyStringBounded(d.referenceNo, 64)
+        && (!('supplierId' in d) || isStringBounded(d.supplierId, 128))
+        && isNonEmptyStringBounded(d.supplierName, 140)
+        && (!('productId' in d) || isStringBounded(d.productId, 128))
+        && isNonEmptyStringBounded(d.productName, 180)
+        && d.quantity is number && d.quantity > 0 && d.quantity <= 1000000
+        && isNonNegativeNumber(d.unitCost)
+        && isNonNegativeNumber(d.totalAmount)
+        && isNonNegativeNumber(d.paidAmount)
+        && isNonEmptyStringBounded(d.purchaseDate, 32)
+        && (!('isReturn' in d) || d.isReturn is bool)
+        && (!('notes' in d) || isStringBounded(d.notes, 400))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidSale(d) {
+      return d.keys().hasAll(['invoiceNumber', 'customerName', 'productName', 'quantity', 'unitPrice', 'totalAmount', 'paidAmount', 'remainingBalance', 'saleDate', 'paymentMethod', 'createdAt'])
+        && d.keys().hasOnly(['invoiceNumber', 'customerId', 'customerName', 'productId', 'productName', 'quantity', 'unitPrice', 'discount', 'totalAmount', 'paidAmount', 'remainingBalance', 'saleDate', 'paymentMethod', 'isReturn', 'createdAt'])
+        && isNonEmptyStringBounded(d.invoiceNumber, 64)
+        && (!('customerId' in d) || isStringBounded(d.customerId, 128))
+        && isNonEmptyStringBounded(d.customerName, 140)
+        && (!('productId' in d) || isStringBounded(d.productId, 128))
+        && isNonEmptyStringBounded(d.productName, 180)
+        && d.quantity is number && d.quantity > 0 && d.quantity <= 1000000
+        && isNonNegativeNumber(d.unitPrice)
+        && (!('discount' in d) || isNonNegativeNumber(d.discount))
+        && isNonNegativeNumber(d.totalAmount)
+        && isNonNegativeNumber(d.paidAmount)
+        && d.remainingBalance is number
+        && isNonEmptyStringBounded(d.saleDate, 32)
+        && d.paymentMethod in ['cash', 'credit', 'bank']
+        && (!('isReturn' in d) || d.isReturn is bool)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidInventoryTx(d) {
+      return d.keys().hasAll(['productId', 'productName', 'type', 'quantityChange', 'previousStock', 'newStock', 'createdAt'])
+        && d.keys().hasOnly(['productId', 'productName', 'type', 'quantityChange', 'previousStock', 'newStock', 'referenceNo', 'notes', 'createdAt'])
+        && isNonEmptyStringBounded(d.productId, 128)
+        && isNonEmptyStringBounded(d.productName, 180)
+        && d.type in ['purchase', 'sale', 'adjustment', 'purchase_return', 'sale_return']
+        && d.quantityChange is number
+        && d.previousStock is number
+        && d.newStock is number
+        && (!('referenceNo' in d) || isStringBounded(d.referenceNo, 64))
+        && (!('notes' in d) || isStringBounded(d.notes, 400))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidTransportBooking(d) {
+      return d.keys().hasAll(['bookingNumber', 'vehicleReg', 'driverName', 'senderName', 'receiverName', 'goodsDescription', 'origin', 'destination', 'charges', 'advancePayment', 'remainingBalance', 'bookingDate', 'paymentStatus', 'deliveryStatus', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['bookingNumber', 'vehicleReg', 'vehicleType', 'driverName', 'driverPhone', 'senderName', 'senderPhone', 'receiverName', 'receiverPhone', 'goodsDescription', 'origin', 'destination', 'charges', 'advancePayment', 'remainingBalance', 'bookingDate', 'deliveryDate', 'paymentStatus', 'deliveryStatus', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.bookingNumber, 64)
+        && isNonEmptyStringBounded(d.vehicleReg, 60)
+        && (!('vehicleType' in d) || isStringBounded(d.vehicleType, 80))
+        && isNonEmptyStringBounded(d.driverName, 120)
+        && (!('driverPhone' in d) || isStringBounded(d.driverPhone, 40))
+        && isNonEmptyStringBounded(d.senderName, 120)
+        && (!('senderPhone' in d) || isStringBounded(d.senderPhone, 40))
+        && isNonEmptyStringBounded(d.receiverName, 120)
+        && (!('receiverPhone' in d) || isStringBounded(d.receiverPhone, 40))
+        && isNonEmptyStringBounded(d.goodsDescription, 500)
+        && isNonEmptyStringBounded(d.origin, 160)
+        && isNonEmptyStringBounded(d.destination, 160)
+        && isNonNegativeNumber(d.charges)
+        && isNonNegativeNumber(d.advancePayment)
+        && d.remainingBalance is number
+        && isNonEmptyStringBounded(d.bookingDate, 32)
+        && (!('deliveryDate' in d) || isStringBounded(d.deliveryDate, 32))
+        && d.paymentStatus in ['unpaid', 'partial', 'paid']
+        && d.deliveryStatus in ['booked', 'in_transit', 'delivered', 'cancelled']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(d) {
+      return d.keys().hasAll(['registrationNo', 'vehicleType', 'capacity', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['registrationNo', 'vehicleType', 'capacity', 'assignedDriver', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.registrationNo, 60)
+        && isNonEmptyStringBounded(d.vehicleType, 80)
+        && isNonEmptyStringBounded(d.capacity, 60)
+        && (!('assignedDriver' in d) || isStringBounded(d.assignedDriver, 120))
+        && d.status in ['available', 'on_route', 'maintenance']
+        && (!('notes' in d) || isStringBounded(d.notes, 400))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDriver(d) {
+      return d.keys().hasAll(['name', 'phone', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'phone', 'licenseNo', 'assignedVehicle', 'status', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.name, 120)
+        && isNonEmptyStringBounded(d.phone, 40)
+        && (!('licenseNo' in d) || isStringBounded(d.licenseNo, 60))
+        && (!('assignedVehicle' in d) || isStringBounded(d.assignedVehicle, 60))
+        && d.status in ['active', 'on_leave', 'inactive']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidExpense(d) {
+      return d.keys().hasAll(['title', 'department', 'category', 'amount', 'expenseDate', 'createdAt'])
+        && d.keys().hasOnly(['title', 'department', 'category', 'amount', 'expenseDate', 'notes', 'createdAt'])
+        && isNonEmptyStringBounded(d.title, 160)
+        && d.department in ['agriculture', 'transport', 'general']
+        && isNonEmptyStringBounded(d.category, 80)
+        && isNonNegativeNumber(d.amount)
+        && isNonEmptyStringBounded(d.expenseDate, 32)
+        && (!('notes' in d) || isStringBounded(d.notes, 400))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidPayment(d) {
+      return d.keys().hasAll(['partyType', 'partyName', 'direction', 'amount', 'method', 'paymentDate', 'createdAt'])
+        && d.keys().hasOnly(['partyType', 'partyId', 'partyName', 'direction', 'amount', 'method', 'paymentDate', 'notes', 'createdAt'])
+        && d.partyType in ['customer', 'supplier', 'transport']
+        && (!('partyId' in d) || isStringBounded(d.partyId, 128))
+        && isNonEmptyStringBounded(d.partyName, 140)
+        && d.direction in ['received', 'paid']
+        && isNonNegativeNumber(d.amount)
+        && d.method in ['cash', 'bank', 'easypaisa', 'jazzcash']
+        && isNonEmptyStringBounded(d.paymentDate, 32)
+        && (!('notes' in d) || isStringBounded(d.notes, 400))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidInvoice(d) {
+      return d.keys().hasAll(['invoiceNumber', 'invoiceType', 'partyName', 'invoiceDate', 'subtotal', 'discount', 'totalAmount', 'paidAmount', 'remainingBalance', 'itemsSummary', 'createdAt'])
+        && d.keys().hasOnly(['invoiceNumber', 'invoiceType', 'partyName', 'partyPhone', 'partyAddress', 'invoiceDate', 'subtotal', 'discount', 'totalAmount', 'paidAmount', 'remainingBalance', 'itemsSummary', 'notes', 'createdAt'])
+        && isNonEmptyStringBounded(d.invoiceNumber, 64)
+        && d.invoiceType in ['agriculture', 'transport']
+        && isNonEmptyStringBounded(d.partyName, 140)
+        && (!('partyPhone' in d) || isStringBounded(d.partyPhone, 40))
+        && (!('partyAddress' in d) || isStringBounded(d.partyAddress, 300))
+        && isNonEmptyStringBounded(d.invoiceDate, 32)
+        && isNonNegativeNumber(d.subtotal)
+        && isNonNegativeNumber(d.discount)
+        && isNonNegativeNumber(d.totalAmount)
+        && isNonNegativeNumber(d.paidAmount)
+        && d.remainingBalance is number
+        && isStringBounded(d.itemsSummary, 2000)
+        && (!('notes' in d) || isStringBounded(d.notes, 500))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(d) {
+      return d.keys().hasAll(['titleUr', 'titleEn', 'bodyUr', 'bodyEn', 'published', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['titleUr', 'titleEn', 'bodyUr', 'bodyEn', 'dateLabel', 'published', 'createdAt', 'updatedAt'])
+        && isNonEmptyStringBounded(d.titleUr, 180)
+        && isNonEmptyStringBounded(d.titleEn, 180)
+        && isNonEmptyStringBounded(d.bodyUr, 1000)
+        && isNonEmptyStringBounded(d.bodyEn, 1000)
+        && (!('dateLabel' in d) || isStringBounded(d.dateLabel, 40))
+        && d.published is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(d) {
+      return d.keys().hasAll(['titleUr', 'titleEn', 'imageUrl', 'category', 'published', 'createdAt'])
+        && d.keys().hasOnly(['titleUr', 'titleEn', 'imageUrl', 'category', 'published', 'createdAt'])
+        && isNonEmptyStringBounded(d.titleUr, 140)
+        && isNonEmptyStringBounded(d.titleEn, 140)
+        && isNonEmptyStringBounded(d.imageUrl, 1000)
+        && d.category in ['center', 'transport', 'orchards', 'products']
+        && d.published is bool
+        && d.createdAt is timestamp;
+    }
+
+    function isValidSettings(d) {
+      return d.keys().hasAll(['companyNameUr', 'companyNameEn', 'addressUr', 'addressEn', 'whatsappDisplay', 'whatsappIntl', 'updatedAt'])
+        && d.keys().hasOnly(['companyNameUr', 'companyNameEn', 'addressUr', 'addressEn', 'whatsappDisplay', 'whatsappIntl', 'logoUrl', 'heroTaglineUr', 'heroTaglineEn', 'announcementBannerUr', 'announcementBannerEn', 'updatedAt'])
+        && isNonEmptyStringBounded(d.companyNameUr, 220)
+        && isNonEmptyStringBounded(d.companyNameEn, 220)
+        && isNonEmptyStringBounded(d.addressUr, 260)
+        && isNonEmptyStringBounded(d.addressEn, 260)
+        && isNonEmptyStringBounded(d.whatsappDisplay, 32)
+        && isNonEmptyStringBounded(d.whatsappIntl, 32)
+        && (!('logoUrl' in d) || isStringBounded(d.logoUrl, 1000))
+        && (!('heroTaglineUr' in d) || isStringBounded(d.heroTaglineUr, 240))
+        && (!('heroTaglineEn' in d) || isStringBounded(d.heroTaglineEn, 240))
+        && (!('announcementBannerUr' in d) || isStringBounded(d.announcementBannerUr, 260))
+        && (!('announcementBannerEn' in d) || isStringBounded(d.announcementBannerEn, 260))
+        && d.updatedAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerified() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isValidAdminUser(incoming()) && isAdmin() && incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isValidAdminUser(incoming()) && isAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerified() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isValidUserProfile(incoming()) && isVerified() && request.auth.uid == userId && incoming().uid == request.auth.uid && incoming().role == 'customer' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        (isVerified() && request.auth.uid == userId && incoming().uid == existing().uid && incoming().role == existing().role && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLang', 'updatedAt']))
+        || (isAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time)
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isValidId(categoryId) && isValidCategory(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) && isValidCategory(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isValidId(productId) && isValidProduct(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) && isValidProduct(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId) && isValidOrder(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isValidOrder(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(customerId) && isValidCustomer(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId) && isValidCustomer(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(supplierId) && isValidSupplier(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(supplierId) && isValidSupplier(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(supplierId) && isAdmin();
+    }
+
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(purchaseId) && isValidPurchase(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(purchaseId) && isValidPurchase(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(purchaseId) && isAdmin();
+    }
+
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(saleId) && isValidSale(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(saleId) && isValidSale(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(saleId) && isAdmin();
+    }
+
+    match /inventoryTransactions/{txId} {
+      allow get: if isValidId(txId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(txId) && isValidInventoryTx(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /transportBookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(bookingId) && isValidTransportBooking(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId) && isValidTransportBooking(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(vehicleId) && isValidVehicle(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(vehicleId) && isValidVehicle(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(vehicleId) && isAdmin();
+    }
+
+    match /drivers/{driverId} {
+      allow get: if isValidId(driverId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(driverId) && isValidDriver(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(driverId) && isValidDriver(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(driverId) && isAdmin();
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(expenseId) && isValidExpense(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(expenseId) && isValidExpense(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(expenseId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(paymentId) && isValidPayment(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(paymentId) && isValidPayment(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(invoiceId) && isValidInvoice(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(invoiceId) && isValidInvoice(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(invoiceId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isValidId(announcementId) && isValidAnnouncement(incoming()) && isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId) && isValidAnnouncement(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /gallery/{galleryId} {
+      allow get: if isValidId(galleryId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isValidId(galleryId) && isValidGalleryItem(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(galleryId) && isValidGalleryItem(incoming()) && isAdmin() && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(galleryId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'public' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && isValidSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isValidSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+  }
+}
