@@ -9,28 +9,18 @@ import {
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import appletConfig from '../../firebase-applet-config.json';
 
-function cleanEnv(value: string | undefined, fallback: string): string {
-  const trimmed = (value || '').trim();
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-
-// Allow standalone Vercel/GitHub builds to override config with VITE_FIREBASE_* env vars
+// Use the provisioned Firebase project config directly so incomplete or typoed
+// VITE_FIREBASE_* secrets cannot override the active Authentication/Firestore project.
 const firebaseConfig = {
-  apiKey: cleanEnv(import.meta.env.VITE_FIREBASE_API_KEY, appletConfig.apiKey),
-  authDomain: cleanEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, appletConfig.authDomain),
-  projectId: cleanEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID, appletConfig.projectId),
-  storageBucket: cleanEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET, appletConfig.storageBucket),
-  messagingSenderId: cleanEnv(
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-    appletConfig.messagingSenderId,
-  ),
-  appId: cleanEnv(import.meta.env.VITE_FIREBASE_APP_ID, appletConfig.appId),
+  apiKey: appletConfig.apiKey,
+  authDomain: appletConfig.authDomain,
+  projectId: appletConfig.projectId,
+  storageBucket: appletConfig.storageBucket,
+  messagingSenderId: appletConfig.messagingSenderId,
+  appId: appletConfig.appId,
 };
 
-const databaseId = cleanEnv(
-  import.meta.env.VITE_FIREBASE_DATABASE_ID,
-  appletConfig.firestoreDatabaseId,
-);
+const databaseId = appletConfig.firestoreDatabaseId;
 
 export const app: FirebaseApp = initializeApp(firebaseConfig);
 // Auto-detect long polling so Firestore stays connected reliably inside iframes,

@@ -27,7 +27,7 @@ export function AdminAuthGate() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const isFirstRunSetup = passwordStatus !== null && !passwordStatus.configured;
+  const isFirstRunSetup = isFirebaseAdmin && passwordStatus !== null && !passwordStatus.configured;
 
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,17 +44,16 @@ export function AdminAuthGate() {
       }
       if (password !== confirmPassword) {
         setError(
-          lang === 'ur'
-            ? 'دونوں پاسورڈ ایک جیسے نہیں ہیں۔'
-            : 'Passwords do not match.',
+          lang === 'ur' ? 'دونوں پاسورڈ ایک جیسے نہیں ہیں۔' : 'Passwords do not match.',
         );
         return;
       }
       setSubmitting(true);
       const res = await setupPassword(password);
       setSubmitting(false);
-      if (!res.ok) setError(res.error || 'Could not save password.');
-      else {
+      if (!res.ok) {
+        setError(res.error || 'Could not save password.');
+      } else {
         setPassword('');
         setConfirmPassword('');
       }
@@ -82,7 +81,36 @@ export function AdminAuthGate() {
     setSubmitting(true);
     const res = await signInWithGoogle();
     setSubmitting(false);
-    if (!res.ok) setError(res.error || 'Google sign-in failed.');
+    if (!res.ok) {
+      const raw = res.error || '';
+      if (raw.includes('auth/unauthorized-domain')) {
+        setError(
+          lang === 'ur'
+            ? 'یہ ڈومین Firebase میں مجاز نہیں ہے۔ Firebase Console → Authentication → Settings → Authorized domains میں یہ ڈومین شامل کریں۔'
+            : 'This domain is not authorized in Firebase. Add it under Firebase Console → Authentication → Settings → Authorized domains.',
+        );
+      } else if (raw.includes('auth/configuration-not-found')) {
+        setError(
+          lang === 'ur'
+            ? 'Firebase Authentication سیٹنگ نہیں ملی۔ Firebase Console میں Authentication → Sign-in method → Google کو فعال (Enable) کریں۔'
+            : 'Firebase Authentication configuration not found. Please enable Google Sign-In in Firebase Console → Authentication → Sign-in method.',
+        );
+      } else if (raw.includes('auth/popup-blocked')) {
+        setError(
+          lang === 'ur'
+            ? 'براؤزر نے پاپ اپ بلاک کر دیا۔ براہ کرم اس سائٹ کے لیے pop-ups کی اجازت دیں اور دوبارہ کوشش کریں۔'
+            : 'Sign-in popup was blocked by your browser. Please allow pop-ups for this site and try again.',
+        );
+      } else if (raw.includes('auth/popup-closed-by-user')) {
+        setError(
+          lang === 'ur'
+            ? 'گوگل سائن ان ونڈو بند ہو گئی۔ براہ کرم دوبارہ کوشش کریں۔'
+            : 'Sign-in window was closed before finishing. Please try again.',
+        );
+      } else {
+        setError(raw || 'Google sign-in failed.');
+      }
+    }
   };
 
   return (
@@ -110,14 +138,14 @@ export function AdminAuthGate() {
             <BrandMark className="w-12 h-12" />
           </div>
           <h1 className="text-xl font-semibold text-[#0C2E20]">
-            {passwordUnlocked
+            {!isFirebaseAdmin
               ? t.admin.googleStepTitle
               : isFirstRunSetup
               ? t.admin.setupTitle
               : t.admin.unlockTitle}
           </h1>
           <p className="text-xs text-[#596D62] leading-relaxed">
-            {passwordUnlocked
+            {!isFirebaseAdmin
               ? t.admin.googleStepDesc
               : isFirstRunSetup
               ? t.admin.setupDesc
@@ -127,167 +155,149 @@ export function AdminAuthGate() {
           </p>
         </div>
 
-        {/* Step progress indicator */}
+        {/* Two-step progress */}
         <div className="grid grid-cols-2 gap-2 text-[11px] font-medium">
-          <div
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-md border ${
-              passwordUnlocked
-                ? 'bg-[#EAF3EE] border-[#B8D7C5] text-[#115E3F]'
-                : 'bg-white border-[#0C2E20] text-[#0C2E20]'
-            }`}
-          >
-            {passwordUnlocked ? (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <KeyRound className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="truncate">{lang === 'ur' ? '1. پاسورڈ' : '1. Password'}</span>
-          </div>
           <div
             className={`flex items-center gap-1.5 px-3 py-2 rounded-md border ${
               isFirebaseAdmin
                 ? 'bg-[#EAF3EE] border-[#B8D7C5] text-[#115E3F]'
-                : passwordUnlocked
+                : 'bg-white border-[#0C2E20] text-[#0C2E20]'
+            }`}
+          >
+            {isFirebaseAdmin ? (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="truncate">{lang === 'ur' ? '1. گوگل تصدیق' : '1. Google Auth'}</span>
+          </div>
+          <div
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-md border ${
+              passwordUnlocked
+                ? 'bg-[#EAF3EE] border-[#B8D7C5] text-[#115E3F]'
+                : isFirebaseAdmin
                 ? 'bg-white border-[#0C2E20] text-[#0C2E20]'
                 : 'bg-[#F4F2EC] border-[#E3DDD0] text-[#7A8780]'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{lang === 'ur' ? '2. اکاؤنٹ تصدیق' : '2. Google Auth'}</span>
+            <KeyRound className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{lang === 'ur' ? '2. پاسورڈ' : '2. Password'}</span>
           </div>
         </div>
 
-        {!passwordUnlocked ? (
-          passwordStatus === null ? (
-            <div className="py-8 text-center text-sm text-[#596D62]">{t.common.loading}</div>
-          ) : passwordStatus.source === 'env_missing' ? (
-            <div className="space-y-3 text-xs leading-relaxed text-[#5B4514] bg-[#FDF6E3] border border-[#E6D19C] rounded-md p-4">
-              <p className="font-semibold text-[#0C2E20]">
+        {!authReady || !adminRoleChecked ? (
+          <div className="py-8 text-center text-sm text-[#596D62]">{t.common.loading}</div>
+        ) : !isFirebaseAdmin ? (
+          <div className="space-y-4">
+            {user ? (
+              <p className="text-xs text-[#9E2A2B] bg-[#FBEAEA] border border-[#EBC6C6] rounded-md p-3">
                 {lang === 'ur'
-                  ? 'Vercel پر ADMIN_PASSWORD سیٹ کرنا ضروری ہے'
-                  : 'ADMIN_PASSWORD required on Vercel'}
+                  ? `اکاؤنٹ (${user.email}) ایڈمن کے طور پر مجاز نہیں ہے۔ براہ کرم اپنے مجاز گوگل اکاؤنٹ سے سائن ان کریں۔`
+                  : `The account (${user.email}) is not authorized as an administrator. Please sign in with the authorized owner Google account.`}
               </p>
-              <p>
-                {lang === 'ur'
-                  ? 'اپنا ایڈمن پاسورڈ سیٹ کرنے کے لیے Vercel → Project Settings → Environment Variables میں جا کر ADMIN_PASSWORD شامل کریں اور دوبارہ Deploy کریں۔'
-                  : 'Open Vercel → Project Settings → Environment Variables, add ADMIN_PASSWORD with your private password, then redeploy.'}
+            ) : null}
+
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={submitting}
+              className="w-full inline-flex items-center justify-center gap-2.5 py-3 bg-[#115E3F] text-white text-sm font-semibold rounded-md hover:bg-[#0C2E20] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{submitting ? t.common.loading : t.admin.googleSignInBtn}</span>
+            </button>
+
+            {error ? (
+              <p className="text-xs text-[#9E2A2B] bg-[#FBEAEA] border border-[#EBC6C6] rounded-md p-2.5">
+                {error}
               </p>
+            ) : null}
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => void logoutAll()}
+                className="w-full text-xs text-[#596D62] hover:text-[#0C2E20] py-1 underline cursor-pointer"
+              >
+                {t.admin.logout}
+              </button>
+            ) : null}
+          </div>
+        ) : passwordStatus === null ? (
+          <div className="py-8 text-center text-sm text-[#596D62]">{t.common.loading}</div>
+        ) : (
+          <form onSubmit={handlePasswordSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-[#2A3F34] mb-1">
+                {t.admin.passwordLabel}
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#6B7A72] absolute top-1/2 -translate-y-1/2 start-3" />
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  autoComplete={isFirstRunSetup ? 'new-password' : 'current-password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  dir="ltr"
+                  placeholder="••••••••"
+                  className="w-full ps-9 pe-10 py-2.5 text-sm bg-white border border-[#DCD4C2] rounded-md focus:outline-none focus:border-[#115E3F]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((v) => !v)}
+                  className="absolute top-1/2 -translate-y-1/2 end-2.5 p-1 text-[#6B7A72] hover:text-[#0C2E20] cursor-pointer"
+                  aria-label="Toggle password visibility"
+                >
+                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-          ) : (
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
+
+            {isFirstRunSetup ? (
               <div>
                 <label className="block text-xs font-medium text-[#2A3F34] mb-1">
-                  {t.admin.passwordLabel}
+                  {t.admin.confirmPasswordLabel}
                 </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B7A72] absolute top-1/2 -translate-y-1/2 start-3" />
-                  <input
-                    type={showPass ? 'text' : 'password'}
-                    autoComplete={isFirstRunSetup ? 'new-password' : 'current-password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    dir="ltr"
-                    placeholder="••••••••"
-                    className="w-full ps-9 pe-10 py-2.5 text-sm bg-white border border-[#DCD4C2] rounded-md focus:outline-none focus:border-[#115E3F]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass((v) => !v)}
-                    className="absolute top-1/2 -translate-y-1/2 end-2.5 p-1 text-[#6B7A72] hover:text-[#0C2E20] cursor-pointer"
-                    aria-label="Toggle password visibility"
-                  >
-                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  dir="ltr"
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2.5 text-sm bg-white border border-[#DCD4C2] rounded-md focus:outline-none focus:border-[#115E3F]"
+                />
               </div>
+            ) : null}
 
-              {isFirstRunSetup ? (
-                <div>
-                  <label className="block text-xs font-medium text-[#2A3F34] mb-1">
-                    {t.admin.confirmPasswordLabel}
-                  </label>
-                  <input
-                    type={showPass ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    dir="ltr"
-                    placeholder="••••••••"
-                    className="w-full px-3 py-2.5 text-sm bg-white border border-[#DCD4C2] rounded-md focus:outline-none focus:border-[#115E3F]"
-                  />
-                </div>
-              ) : null}
+            {error ? (
+              <p className="text-xs text-[#9E2A2B] bg-[#FBEAEA] border border-[#EBC6C6] rounded-md p-2.5">
+                {error}
+              </p>
+            ) : null}
 
-              {error ? <p className="text-xs text-[#9E2A2B] bg-[#FBEAEA] border border-[#EBC6C6] rounded-md p-2.5">{error}</p> : null}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 bg-[#0C2E20] text-white text-sm font-semibold rounded-md hover:bg-[#115E3F] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {submitting
+                ? t.common.loading
+                : isFirstRunSetup
+                ? t.admin.setupBtn
+                : t.admin.loginBtn}
+            </button>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 bg-[#0C2E20] text-white text-sm font-semibold rounded-md hover:bg-[#115E3F] disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                {submitting
-                  ? t.common.loading
-                  : isFirstRunSetup
-                  ? t.admin.setupBtn
-                  : t.admin.loginBtn}
-              </button>
-            </form>
-          )
-        ) : (
-          <div className="space-y-4">
-            {!authReady || !adminRoleChecked ? (
-              <div className="py-6 text-center text-sm text-[#596D62]">{t.common.loading}</div>
-            ) : user && !isFirebaseAdmin ? (
-              <div className="space-y-3 text-center">
-                <p className="text-xs text-[#9E2A2B] bg-[#FBEAEA] border border-[#EBC6C6] rounded-md p-3">
-                  {lang === 'ur'
-                    ? `اکاؤنٹ (${user.email}) ایڈمن کے طور پر مجاز نہیں ہے۔ براہ کرم مجاز ایڈمن اکاؤنٹ سے لاگ ان کریں۔`
-                    : `The account (${user.email}) is not authorized for database admin access. Please sign in with the authorized owner Google account.`}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  disabled={submitting}
-                  className="w-full py-2.5 bg-[#0C2E20] text-white text-sm font-semibold rounded-md hover:bg-[#115E3F] cursor-pointer"
-                >
-                  {t.admin.googleSignInBtn}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void logoutAll()}
-                  className="text-xs text-[#596D62] hover:text-[#0C2E20] underline cursor-pointer"
-                >
-                  {t.admin.logout}
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  disabled={submitting}
-                  className="w-full inline-flex items-center justify-center gap-2.5 py-3 bg-[#115E3F] text-white text-sm font-semibold rounded-md hover:bg-[#0C2E20] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>{submitting ? t.common.loading : t.admin.googleSignInBtn}</span>
-                </button>
-                {error ? (
-                  <p className="text-xs text-[#9E2A2B] bg-[#FBEAEA] border border-[#EBC6C6] rounded-md p-2.5">
-                    {error}
-                  </p>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => void logoutAll()}
-                  className="w-full text-xs text-[#596D62] hover:text-[#0C2E20] py-1 cursor-pointer"
-                >
-                  {t.admin.logout}
-                </button>
-              </div>
-            )}
-          </div>
+            <button
+              type="button"
+              onClick={() => void logoutAll()}
+              className="w-full text-xs text-[#596D62] hover:text-[#0C2E20] py-1 cursor-pointer"
+            >
+              {t.admin.logout}
+            </button>
+          </form>
         )}
       </div>
 

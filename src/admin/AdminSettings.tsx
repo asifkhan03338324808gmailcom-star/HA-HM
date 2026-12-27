@@ -73,7 +73,7 @@ export function AdminSettings({
               <p className="text-xs text-[#596D62] leading-relaxed">
                 {lang === 'ur'
                   ? 'آپ جب چاہیں اپنا ایڈمن پینل پاسورڈ یہاں سے تبدیل کر سکتے ہیں۔'
-                  : 'Update your administrator login password anytime. Passwords are encrypted server-side with scrypt hashing.'}
+                  : 'Update your administrator login password anytime. Passwords are stored as salted PBKDF2-SHA256 hashes synced securely via Firebase.'}
               </p>
               {passwordStatus?.updatedAt ? (
                 <p className="text-[11px] font-mono text-[#6B7A72]">

@@ -66,6 +66,19 @@ service cloud.firestore {
         && d.createdAt is timestamp;
     }
 
+    function isValidAdminLock(d) {
+      return d.keys().hasAll(['salt', 'hash', 'iterations', 'updatedAt'])
+        && d.keys().hasOnly(['salt', 'hash', 'iterations', 'updatedAt'])
+        && isNonEmptyStringBounded(d.salt, 128)
+        && d.salt.size() >= 16
+        && isNonEmptyStringBounded(d.hash, 256)
+        && d.hash.size() >= 32
+        && d.iterations is number
+        && d.iterations >= 100000
+        && d.iterations <= 600000
+        && d.updatedAt is timestamp;
+    }
+
     function isValidUserProfile(d) {
       return d.keys().hasAll(['uid', 'displayName', 'role', 'preferredLang', 'createdAt', 'updatedAt'])
         && d.keys().hasOnly(['uid', 'displayName', 'role', 'preferredLang', 'createdAt', 'updatedAt'])
@@ -504,6 +517,14 @@ service cloud.firestore {
       allow create: if isValidId(settingId) && isValidSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
       allow update: if isValidId(settingId) && isValidSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
       allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /adminSecurity/{lockId} {
+      allow get: if isValidId(lockId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(lockId) && isValidAdminLock(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(lockId) && isValidAdminLock(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

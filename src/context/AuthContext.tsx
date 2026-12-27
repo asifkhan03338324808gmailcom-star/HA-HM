@@ -7,12 +7,20 @@ import {
   type ReactNode,
 } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc, type Timestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase/config';
 import { COMPANY } from '../constants/company';
+import { derivePasswordHash, verifyPasswordAgainstLock } from '../utils/passwordCrypto';
+
+interface PasswordLockDoc {
+  salt: string;
+  hash: string;
+  iterations: number;
+  updatedAt?: Timestamp | null;
+}
 
 interface PasswordAuthStatus {
-  source: 'env' | 'stored' | 'none' | 'env_missing';
+  source: 'firestore';
   configured: boolean;
   canChangeInApp: boolean;
   updatedAt: string | null;
@@ -25,7 +33,6 @@ interface AuthContextValue {
   adminRoleChecked: boolean;
   passwordStatus: PasswordAuthStatus | null;
   passwordUnlocked: boolean;
-  adminToken: string | null;
   refreshPasswordStatus: () => Promise<void>;
   setupPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
@@ -37,6 +44,9 @@ interface AuthContextValue {
   logoutAll: () => Promise<void>;
 }
 
+const LOCK_COLLECTION = 'adminSecurity';
+const LOCK_DOC_ID = 'passwordLock';
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -45,151 +55,188 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
   const [adminRoleChecked, setAdminRoleChecked] = useState(false);
 
-  // Strictly in-memory session token — never persisted to localStorage or sessionStorage
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+  // Strictly in-memory password unlock state — never stored in localStorage/sessionStorage
+  const [passwordUnlocked, setPasswordUnlocked] = useState(false);
+  const [passwordLock, setPasswordLock] = useState<PasswordLockDoc | null>(null);
   const [passwordStatus, setPasswordStatus] = useState<PasswordAuthStatus | null>(null);
 
-  const refreshPasswordStatus = useCallback(async () => {
+  const loadPasswordLock = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/auth/status');
-      if (res.ok) {
-        const data = (await res.json()) as PasswordAuthStatus;
-        setPasswordStatus(data);
+      const snap = await getDoc(doc(db, LOCK_COLLECTION, LOCK_DOC_ID));
+      if (!snap.exists()) {
+        setPasswordLock(null);
+        setPasswordStatus({
+          source: 'firestore',
+          configured: false,
+          canChangeInApp: true,
+          updatedAt: null,
+        });
+        return;
       }
+      const data = snap.data() as PasswordLockDoc;
+      const updatedIso =
+        data.updatedAt && typeof data.updatedAt.toDate === 'function'
+          ? data.updatedAt.toDate().toISOString()
+          : null;
+      setPasswordLock(data);
+      setPasswordStatus({
+        source: 'firestore',
+        configured: true,
+        canChangeInApp: true,
+        updatedAt: updatedIso,
+      });
     } catch {
-      setPasswordStatus({ source: 'none', configured: false, canChangeInApp: true, updatedAt: null });
+      setPasswordLock(null);
+      setPasswordStatus({
+        source: 'firestore',
+        configured: false,
+        canChangeInApp: true,
+        updatedAt: null,
+      });
     }
   }, []);
-
-  useEffect(() => {
-    void refreshPasswordStatus();
-  }, [refreshPasswordStatus]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
+      setPasswordUnlocked(false);
 
       if (!currentUser) {
         setIsFirebaseAdmin(false);
+        setPasswordLock(null);
+        setPasswordStatus(null);
         setAdminRoleChecked(true);
         return;
       }
 
+      let isAdmin = false;
       if (
         currentUser.emailVerified &&
         currentUser.email?.toLowerCase() === COMPANY.bootstrapAdminEmail.toLowerCase()
       ) {
-        setIsFirebaseAdmin(true);
-        setAdminRoleChecked(true);
-        return;
+        isAdmin = true;
+      } else {
+        try {
+          const snap = await getDoc(doc(db, 'admins', currentUser.uid));
+          isAdmin = snap.exists();
+        } catch {
+          isAdmin = false;
+        }
       }
 
-      try {
-        const snap = await getDoc(doc(db, 'admins', currentUser.uid));
-        setIsFirebaseAdmin(snap.exists());
-      } catch {
-        setIsFirebaseAdmin(false);
-      } finally {
-        setAdminRoleChecked(true);
+      setIsFirebaseAdmin(isAdmin);
+      setAdminRoleChecked(true);
+
+      if (isAdmin) {
+        await loadPasswordLock();
+      } else {
+        setPasswordLock(null);
+        setPasswordStatus(null);
       }
     });
 
     return () => unsub();
-  }, []);
+  }, [loadPasswordLock]);
 
-  const setupPassword = useCallback(async (password: string) => {
-    try {
-      const res = await fetch('/api/admin/auth/setup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      const data = (await res.json()) as {
-        token?: string;
-        source?: 'env' | 'stored' | 'none';
-        canChangeInApp?: boolean;
-        updatedAt?: string | null;
-        error?: string;
-      };
-      if (!res.ok || !data.token) {
-        return { ok: false, error: data.error || 'Could not save password.' };
+  const setupPassword = useCallback(
+    async (password: string) => {
+      if (!isFirebaseAdmin) {
+        return { ok: false, error: 'Please sign in with the authorized Google account first.' };
       }
-      setAdminToken(data.token);
-      setPasswordStatus({
-        source: data.source || 'stored',
-        configured: true,
-        canChangeInApp: data.canChangeInApp ?? true,
-        updatedAt: data.updatedAt ?? null,
-      });
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Network error while saving password.' };
-    }
-  }, []);
+      if (password.length < 6 || password.length > 128) {
+        return { ok: false, error: 'Password must be between 6 and 128 characters.' };
+      }
+      try {
+        const { salt, hash, iterations } = await derivePasswordHash(password);
+        await setDoc(doc(db, LOCK_COLLECTION, LOCK_DOC_ID), {
+          salt,
+          hash,
+          iterations,
+          updatedAt: serverTimestamp(),
+        });
+        setPasswordLock({ salt, hash, iterations });
+        setPasswordStatus({
+          source: 'firestore',
+          configured: true,
+          canChangeInApp: true,
+          updatedAt: new Date().toISOString(),
+        });
+        setPasswordUnlocked(true);
+        return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not save password to Firebase.';
+        return { ok: false, error: msg };
+      }
+    },
+    [isFirebaseAdmin],
+  );
 
-  const loginWithPassword = useCallback(async (password: string) => {
-    try {
-      const res = await fetch('/api/admin/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      const data = (await res.json()) as {
-        token?: string;
-        source?: 'env' | 'stored' | 'none';
-        canChangeInApp?: boolean;
-        updatedAt?: string | null;
-        error?: string;
-      };
-      if (!res.ok || !data.token) {
-        return { ok: false, error: data.error || 'Incorrect password.' };
+  const loginWithPassword = useCallback(
+    async (password: string) => {
+      if (!isFirebaseAdmin) {
+        return { ok: false, error: 'Please sign in with the authorized Google account first.' };
       }
-      setAdminToken(data.token);
-      setPasswordStatus({
-        source: data.source || 'stored',
-        configured: true,
-        canChangeInApp: data.canChangeInApp ?? true,
-        updatedAt: data.updatedAt ?? null,
-      });
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Network error while signing in.' };
-    }
-  }, []);
+      if (!passwordLock) {
+        await loadPasswordLock();
+        return { ok: false, error: 'Password is not set yet. Please create one first.' };
+      }
+      try {
+        const ok = await verifyPasswordAgainstLock(password, passwordLock);
+        if (!ok) {
+          return { ok: false, error: 'Incorrect password.' };
+        }
+        setPasswordUnlocked(true);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Could not verify password.' };
+      }
+    },
+    [isFirebaseAdmin, passwordLock, loadPasswordLock],
+  );
 
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string) => {
-      if (!adminToken) {
+      if (!isFirebaseAdmin || !passwordUnlocked) {
         return { ok: false, error: 'Please unlock the admin panel first.' };
       }
+      if (newPassword.length < 6 || newPassword.length > 128) {
+        return { ok: false, error: 'New password must be between 6 and 128 characters.' };
+      }
       try {
-        const res = await fetch('/api/admin/auth/change-password', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${adminToken}`,
-          },
-          body: JSON.stringify({ currentPassword, newPassword }),
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          updatedAt?: string | null;
-          message?: string;
-          error?: string;
-        };
-        if (!res.ok) {
-          return { ok: false, error: data.error || 'Could not update password.' };
+        let activeLock = passwordLock;
+        if (!activeLock) {
+          const snap = await getDoc(doc(db, LOCK_COLLECTION, LOCK_DOC_ID));
+          if (snap.exists()) activeLock = snap.data() as PasswordLockDoc;
         }
-        setPasswordStatus((prev) =>
-          prev ? { ...prev, updatedAt: data.updatedAt ?? new Date().toISOString() } : prev,
-        );
-        return { ok: true, message: data.message || 'Password updated successfully.' };
-      } catch {
-        return { ok: false, error: 'Network error while updating password.' };
+        if (activeLock) {
+          const valid = await verifyPasswordAgainstLock(currentPassword, activeLock);
+          if (!valid) {
+            return { ok: false, error: 'Current password is incorrect.' };
+          }
+        }
+        const { salt, hash, iterations } = await derivePasswordHash(newPassword);
+        await setDoc(doc(db, LOCK_COLLECTION, LOCK_DOC_ID), {
+          salt,
+          hash,
+          iterations,
+          updatedAt: serverTimestamp(),
+        });
+        const nowIso = new Date().toISOString();
+        setPasswordLock({ salt, hash, iterations });
+        setPasswordStatus({
+          source: 'firestore',
+          configured: true,
+          canChangeInApp: true,
+          updatedAt: nowIso,
+        });
+        return { ok: true, message: 'Password updated successfully.' };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not update password.';
+        return { ok: false, error: msg };
       }
     },
-    [adminToken],
+    [isFirebaseAdmin, passwordUnlocked, passwordLock],
   );
 
   const signInWithGoogle = useCallback(async () => {
@@ -203,21 +250,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logoutAll = useCallback(async () => {
-    if (adminToken) {
-      try {
-        await fetch('/api/admin/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${adminToken}` },
-        });
-      } catch {
-        // ignore logout network errors
-      }
-    }
-    setAdminToken(null);
+    setPasswordUnlocked(false);
+    setPasswordLock(null);
+    setPasswordStatus(null);
     if (auth.currentUser) {
       await signOut(auth);
     }
-  }, [adminToken]);
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -227,9 +266,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isFirebaseAdmin,
         adminRoleChecked,
         passwordStatus,
-        passwordUnlocked: Boolean(adminToken),
-        adminToken,
-        refreshPasswordStatus,
+        passwordUnlocked,
+        refreshPasswordStatus: loadPasswordLock,
         setupPassword,
         loginWithPassword,
         changePassword,

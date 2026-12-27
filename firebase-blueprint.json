@@ -14,6 +14,18 @@
       },
       "required": ["uid", "email", "name", "role", "active", "createdAt"]
     },
+    "AdminPasswordLock": {
+      "title": "Admin Password Lock",
+      "description": "Salted PBKDF2-SHA256 admin panel password verifier readable and writable only by verified administrators.",
+      "type": "object",
+      "properties": {
+        "salt": { "type": "string", "maxLength": 128 },
+        "hash": { "type": "string", "maxLength": 256 },
+        "iterations": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["salt", "hash", "iterations", "updatedAt"]
+    },
     "UserProfile": {
       "title": "User Profile",
       "description": "Private user account metadata stored per authenticated UID.",
@@ -371,6 +383,7 @@
     "/invoices/{invoiceId}": { "schema": { "$ref": "#/entities/Invoice" }, "description": "Printable saved invoices and receipts." },
     "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Public company announcements." },
     "/gallery/{galleryId}": { "schema": { "$ref": "#/entities/GalleryItem" }, "description": "Public gallery photos." },
-    "/settings/{settingId}": { "schema": { "$ref": "#/entities/CompanySettings" }, "description": "Public and private company settings." }
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/CompanySettings" }, "description": "Public and private company settings." },
+    "/adminSecurity/{lockId}": { "schema": { "$ref": "#/entities/AdminPasswordLock" }, "description": "Admin-only salted PBKDF2 password lock." }
   }
 }
